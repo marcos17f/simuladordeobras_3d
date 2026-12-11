@@ -29,6 +29,11 @@ export default function Inicio() {
     }
   }
 
+  async function sair() {
+    await api("/api/auth/sair", { method: "POST" }).catch(() => undefined);
+    router.push("/login");
+  }
+
   async function excluir(p: Resumo) {
     if (!confirm(`Excluir o projeto "${p.nome}"? Não dá para desfazer.`)) return;
     try {
@@ -41,7 +46,7 @@ export default function Inicio() {
 
   return (
     <main>
-      <h1>Obra 3D</h1>
+      <div className="linha"><h1>Obra 3D</h1><button onClick={sair}>Sair</button></div>
       <form className="card linha" onSubmit={criar}>
         <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome da obra" aria-label="Nome da obra" required maxLength={120} />
         <button className="on">Novo projeto</button>

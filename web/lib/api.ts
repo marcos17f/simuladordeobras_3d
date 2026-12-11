@@ -1,6 +1,7 @@
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const json = typeof init?.body === "string" ? { "Content-Type": "application/json" } : undefined;
   const r = await fetch(url, { ...init, headers: json });
+  if (r.status === 401 && !url.startsWith("/api/auth/") && !location.pathname.startsWith("/login")) location.href = "/login";
   if (!r.ok) {
     const erro = await r.json().catch(() => null);
     throw new Error(erro?.detail ?? erro?.message ?? "A API não respondeu. O backend está rodando?");

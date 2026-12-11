@@ -2,11 +2,12 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Editor2D from "@/components/Editor2D";
 import { api, prepararImagem } from "@/lib/api";
 import { desfazer, novo, refazer, registrar, sobrescrever, type Hist } from "@/lib/historico";
 import { daIA, exemplo, vazio } from "@/lib/planta";
+import { gerarProposta } from "@/lib/proposta";
 import type { Dados, Orcamento, Precos } from "@/lib/types";
 import { ETAPAS } from "@/components/Cena3D";
 
@@ -30,10 +31,13 @@ export default function Projeto() {
   const [aviso, setAviso] = useState("");
   const [lendo, setLendo] = useState(false);
   const [sujo, setSujo] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+  const [captura, setCaptura] = useState<number | null>(null); // etapa sendo fotografada para o PDF
+  const area = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    api<{ nome: string; dados: string | null }>(`/api/projetos/${id}`)
-      .then((p) => { setNome(p.nome); setHist(novo({ ...vazio(), ...JSON.parse(p.dados || "{}") })); })
+    api<{ nome: string; dados: string | null; tokenLeitura: string | null }>(`/api/projetos/${id}`)
+      .then((p) => { setNome(p.nome); setToken(p.tokenLeitura); setHist(novo({ ...vazio(), ...JSON.parse(p.dados || "{}") })); })
       .catch((e) => setAviso(e.message));
   }, [id]);
 
@@ -89,6 +93,39 @@ export default function Projeto() {
       setAviso("Projeto salvo.");
     } catch (e) {
       setAviso((e as Error).message);
+    }
+  }
+
+  async function gerarLink() {
+    if (token && !confirm("O link atual vai parar de funcionar. Gerar um novo?")) return;
+    try { setToken((await api<{ token: string }>(`/api/projetos/${id}/link`, { method: "POST" })).token); }
+    catch (e) { setAviso((e as Error).message); }
+  }
+
+  async function desativarLink() {
+    try { await api(`/api/projetos/${id}/link`, { method: "DELETE" }); setToken(null); }
+    catch (e) { setAviso((e as Error).message); }
+  }
+
+  /** Fotografa o 3D de cada etapa numa cena fora da tela e monta o PDF. */
+  async function proposta() {
+    if (!orc) return;
+    const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const imagens = [];
+    try {
+      for (let i = 0; i < ETAPAS.length; i++) {
+        setAviso(`Gerando proposta: etapa ${i + 1} de ${ETAPAS.length}...`);
+        setCaptura(i);
+        await espera(i === 0 ? 3000 : 1500); // a cena carrega e as peças animam até assentar
+        const c = area.current?.querySelector("canvas");
+        if (c) imagens.push({ titulo: ETAPAS[i][1], src: c.toDataURL("image/jpeg", 0.85), proporcao: c.height / c.width });
+      }
+      await gerarProposta(nome, orc, imagens);
+      setAviso("Proposta gerada.");
+    } catch (e) {
+      setAviso(`Não foi possível gerar a proposta: ${(e as Error).message}`);
+    } finally {
+      setCaptura(null);
     }
   }
 
@@ -169,6 +206,18 @@ export default function Projeto() {
           </div>
           <p className="mut">{etapaOrc ? `Custo estimado desta etapa: ${brl(etapaOrc.total)}` : "Sem custo lançado nesta etapa."}</p>
           <Cena3D dados={dados} etapa={etapa} />
+          <div className="card linha">
+            <b>Link para o cliente</b>
+            {token ? (
+              <>
+                <input readOnly value={`${location.origin}/ver/${token}`} size={44} aria-label="Link do cliente" onFocus={(e) => e.target.select()} />
+                <button onClick={() => navigator.clipboard.writeText(`${location.origin}/ver/${token}`).then(() => setAviso("Link copiado."))}>Copiar</button>
+                <button onClick={gerarLink}>Gerar novo</button>
+                <button onClick={desativarLink}>Desativar</button>
+              </>
+            ) : <button onClick={gerarLink}>Gerar link somente leitura</button>}
+            <span className="mut">O cliente vê só o 3D, sem preços e sem editar.</span>
+          </div>
         </>
       )}
 
@@ -184,6 +233,7 @@ export default function Projeto() {
                 <tr><th colSpan={3}>Total estimado</th><th>{orc ? brl(orc.total) : "..."}</th></tr>
               </tbody>
             </table>
+            <button className="on" disabled={!orc || captura !== null} onClick={proposta}>Gerar proposta em PDF</button>
             <p className="mut">Estimativa para conversa inicial. Não substitui o levantamento do responsável técnico.</p>
           </div>
           <div className="card">
@@ -197,6 +247,11 @@ export default function Projeto() {
             </div>
           </div>
         </>
+      )}
+      {captura !== null && (
+        <div ref={area} aria-hidden style={{ position: "fixed", left: -10000, top: 0, width: 900 }}>
+          <Cena3D dados={dados} etapa={captura} />
+        </div>
       )}
     </main>
   );

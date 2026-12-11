@@ -157,7 +157,7 @@ export default function Cena3D({ dados, etapa }: { dados: Dados; etapa: number }
         {andando && <span className="linha">{botao("w", "▲")}{botao("s", "▼")}{botao("a", "◀")}{botao("d", "▶")}</span>}
       </div>
       <div className="card tela">
-        <Canvas key={andando ? "a" : "o"} shadows camera={{ position: [cx + raio, raio * 1.1, cz + raio * 1.3], fov: andando ? 70 : 45 }}>
+        <Canvas key={andando ? "a" : "o"} shadows gl={{ preserveDrawingBuffer: true }} camera={{ position: [cx + raio, raio * 1.1, cz + raio * 1.3], fov: andando ? 70 : 45 }}>
           <color attach="background" args={["#cfe0f2"]} />
           <hemisphereLight args={["#ffffff", andando ? "#d8d0c2" : "#6d7a55", 1.8]} />
           <directionalLight position={[cx + 8, 18, cz + 10]} intensity={1.8} castShadow shadow-mapSize={[2048, 2048]}
