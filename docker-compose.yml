@@ -1,0 +1,11 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: obra
+      POSTGRES_USER: obra
+      POSTGRES_PASSWORD: obra   # só para desenvolvimento local
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [dados:/var/lib/postgresql/data]
+volumes:
+  dados:
