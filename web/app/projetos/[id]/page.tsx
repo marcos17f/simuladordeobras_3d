@@ -43,21 +43,7 @@ export default function Projeto() {
 
   // recalcula o orçamento no backend, com uma pequena espera
   useEffect(() => {
-    // Ctrl+Z desfaz, Ctrl+Shift+Z (ou Ctrl+Y) refaz; campos de texto mantêm o desfazer nativo
-  useEffect(() => {
-    const f = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest("input, textarea, select")) return;
-      const k = e.key.toLowerCase();
-      if (k !== "z" && k !== "y") return;
-      e.preventDefault();
-      setHist((h) => h && (k === "y" || e.shiftKey ? refazer(h) : desfazer(h)));
-      setSujo(true);
-    };
-    addEventListener("keydown", f);
-    return () => removeEventListener("keydown", f);
-  }, []);
-
-  if (!dados) return;
+    if (!dados) return;
     const t = setTimeout(() => {
       api<Orcamento>("/api/orcamento", {
         method: "POST",
@@ -79,6 +65,20 @@ export default function Projeto() {
     addEventListener("beforeunload", f);
     return () => removeEventListener("beforeunload", f);
   }, [sujo]);
+
+  // Ctrl+Z desfaz, Ctrl+Shift+Z (ou Ctrl+Y) refaz; campos de texto mantêm o desfazer nativo
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest("input, textarea, select")) return;
+      const k = e.key.toLowerCase();
+      if (k !== "z" && k !== "y") return;
+      e.preventDefault();
+      setHist((h) => h && (k === "y" || e.shiftKey ? refazer(h) : desfazer(h)));
+      setSujo(true);
+    };
+    addEventListener("keydown", f);
+    return () => removeEventListener("keydown", f);
+  }, []);
 
   if (!dados) return <main><p className={aviso ? "erro" : "mut"}>{aviso || "Carregando..."}</p></main>;
 
