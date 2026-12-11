@@ -30,6 +30,13 @@ public class ProjetoController {
     @PutMapping("/{id}")
     public Projeto atualizar(@PathVariable Long id, @RequestBody Entrada e) { return salvar(buscar(id), e); }
 
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void excluir(@PathVariable Long id) {
+        if (!repo.existsById(id)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        repo.deleteById(id);
+    }
+
     private Projeto salvar(Projeto p, Entrada e) {
         if (e.nome() == null || e.nome().isBlank() || e.nome().length() > 120)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe um nome de até 120 letras");

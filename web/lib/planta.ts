@@ -8,7 +8,7 @@ export const PRECOS: Precos = {
   demolicaoM2: 35, concretoM3: 650, bloco: 1.2, blocosPorM2: 25, maoAlvenariaM2: 45,
   telhadoM2: 140, rebocoM2: 38, pisoM2: 90, pinturaM2: 22,
 };
-export const vazio = (): Dados => ({ paredes: [], altura: 2.8, precos: PRECOS, fundo: null });
+export const vazio = (): Dados => ({ paredes: [], altura: 2.8, precos: PRECOS, fundo: null, ambientes: [] });
 
 const p = (x1: number, z1: number, x2: number, z2: number, status: Parede["status"] = "existente",
   aberturas: Abertura[] = []): Parede => ({ id: novoId(), x1, z1, x2, z2, status, aberturas });
@@ -36,11 +36,26 @@ export function ajustar(a: Abertura, total: number): Abertura {
   return { ...a, largura, pos: Math.max(0, Math.min(a.pos, total - largura)) };
 }
 
+/** Move um canto e todos os cantos de outras paredes que estavam no mesmo ponto, mantendo-as unidas. */
+export function moverCanto(d: Dados, de: { x: number; z: number }, para: { x: number; z: number }): Dados {
+  const igual = (x: number, z: number) => Math.hypot(x - de.x, z - de.z) < 1e-4;
+  return {
+    ...d,
+    paredes: d.paredes.map((w) => {
+      const a = igual(w.x1, w.z1), b = igual(w.x2, w.z2);
+      if (!a && !b) return w;
+      const m = { ...w, ...(a && { x1: para.x, z1: para.z }), ...(b && { x2: para.x, z2: para.z }) };
+      return { ...m, aberturas: m.aberturas.map((o) => ajustar(o, comprimento(m))) };
+    }),
+  };
+}
+
 /** Multiplica toda a planta para a medida real bater (calibração). */
 export function escalar(d: Dados, f: number): Dados {
   return {
     ...d,
     fundo: d.fundo && { ...d.fundo, mpp: d.fundo.mpp * f },
+    ambientes: d.ambientes.map((a) => ({ ...a, x: a.x * f, z: a.z * f })),
     paredes: d.paredes.map((w) => ({
       ...w, x1: w.x1 * f, z1: w.z1 * f, x2: w.x2 * f, z2: w.z2 * f,
       aberturas: w.aberturas.map((a) => ({ ...a, pos: a.pos * f, largura: a.largura * f })),
