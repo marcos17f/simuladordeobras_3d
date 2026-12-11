@@ -1,5 +1,5 @@
 "use client";
-import { OrbitControls } from "@react-three/drei";
+import { Html, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -170,6 +170,11 @@ export default function Cena3D({ dados, etapa }: { dados: Dados; etapa: number }
             <planeGeometry args={[w, d]} />
             <meshStandardMaterial color={etapa >= 7 ? "#cdb89a" : "#a59c90"} />
           </mesh>
+          {dados.ambientes.map((a) => (
+            <Html key={a.id} position={[a.x, 0.15, a.z]} center distanceFactor={12} style={{ pointerEvents: "none" }}>
+              <span style={{ background: "#ffffffd9", padding: "2px 8px", borderRadius: 6, font: "600 14px system-ui", whiteSpace: "nowrap" }}>{a.nome}</span>
+            </Html>
+          ))}
           {blocos.map((b) => <Peca key={b.key} b={b} />)}
           {etapa >= 6 && !semTeto && dados.paredes.length > 0 && [-1, 1].map((lado) => (
             <mesh key={lado} position={[cx, dados.altura + 0.18 + sobe / 2, cz + lado * (d / 4 + 0.15)]} rotation-x={lado * Math.atan2(sobe, d / 2 + 0.3)} castShadow>

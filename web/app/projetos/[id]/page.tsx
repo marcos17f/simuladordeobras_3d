@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import Editor2D from "@/components/Editor2D";
 import { api, prepararImagem } from "@/lib/api";
+import { desfazer, novo, refazer, registrar, sobrescrever, type Hist } from "@/lib/historico";
 import { daIA, exemplo, vazio } from "@/lib/planta";
 import type { Dados, Orcamento, Precos } from "@/lib/types";
 import { ETAPAS } from "@/components/Cena3D";
@@ -19,7 +20,8 @@ const ROTULOS: Record<keyof Precos, string> = {
 export default function Projeto() {
   const { id } = useParams<{ id: string }>();
   const [nome, setNome] = useState("");
-  const [dados, setDados] = useState<Dados | null>(null);
+  const [hist, setHist] = useState<Hist<Dados> | null>(null);
+  const dados = hist?.presente ?? null;
   const [versao, setVersao] = useState(0); // força o editor a reenquadrar
   const [aba, setAba] = useState<"planta" | "3d" | "orcamento">("planta");
   const [etapa, setEtapa] = useState(0);
@@ -31,13 +33,27 @@ export default function Projeto() {
 
   useEffect(() => {
     api<{ nome: string; dados: string | null }>(`/api/projetos/${id}`)
-      .then((p) => { setNome(p.nome); setDados({ ...vazio(), ...JSON.parse(p.dados || "{}") }); })
+      .then((p) => { setNome(p.nome); setHist(novo({ ...vazio(), ...JSON.parse(p.dados || "{}") })); })
       .catch((e) => setAviso(e.message));
   }, [id]);
 
   // recalcula o orçamento no backend, com uma pequena espera
   useEffect(() => {
-    if (!dados) return;
+    // Ctrl+Z desfaz, Ctrl+Shift+Z (ou Ctrl+Y) refaz; campos de texto mantêm o desfazer nativo
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest("input, textarea, select")) return;
+      const k = e.key.toLowerCase();
+      if (k !== "z" && k !== "y") return;
+      e.preventDefault();
+      setHist((h) => h && (k === "y" || e.shiftKey ? refazer(h) : desfazer(h)));
+      setSujo(true);
+    };
+    addEventListener("keydown", f);
+    return () => removeEventListener("keydown", f);
+  }, []);
+
+  if (!dados) return;
     const t = setTimeout(() => {
       api<Orcamento>("/api/orcamento", {
         method: "POST",
@@ -62,7 +78,8 @@ export default function Projeto() {
 
   if (!dados) return <main><p className={aviso ? "erro" : "mut"}>{aviso || "Carregando..."}</p></main>;
 
-  const mudar = (d: Dados) => { setDados(d); setSujo(true); };
+  // passo=false continua o mesmo passo de desfazer (arrastar um canto)
+  const mudar = (d: Dados, passo = true) => { setHist((h) => h && (passo ? registrar(h, d) : sobrescrever(h, d))); setSujo(true); };
   const substituir = (d: Dados) => { mudar(d); setVersao((v) => v + 1); };
 
   async function salvar() {
@@ -133,6 +150,8 @@ export default function Projeto() {
           <div className="linha">
             {arquivo("Ler foto da planta com IA", true)}
             {arquivo("Só usar foto como fundo", false)}
+            <button disabled={!hist!.passado.length} onClick={() => { setHist(desfazer(hist!)); setSujo(true); }} title="Ctrl+Z">Desfazer</button>
+            <button disabled={!hist!.futuro.length} onClick={() => { setHist(refazer(hist!)); setSujo(true); }} title="Ctrl+Shift+Z">Refazer</button>
             <button onClick={() => (!dados.paredes.length || confirm("Substituir a planta atual?")) && substituir({ ...exemplo(), precos: dados.precos })}>Carregar exemplo</button>
             <label className="linha mut">Pé-direito (m)
               <input type="number" min={2} max={6} step={0.1} value={dados.altura} onChange={(e) => mudar({ ...dados, altura: Number(e.target.value) })} style={{ width: 80 }} />

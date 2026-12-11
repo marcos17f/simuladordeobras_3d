@@ -1,9 +1,9 @@
 "use client";
 import { useRef, useState } from "react";
-import { ajustar, comprimento, escalar, novoId } from "@/lib/planta";
+import { ajustar, comprimento, escalar, moverCanto, novoId } from "@/lib/planta";
 import type { Dados, Parede, Status } from "@/lib/types";
 
-type Modo = "selecionar" | "parede" | "porta" | "janela";
+type Modo = "selecionar" | "parede" | "porta" | "janela" | "ambiente";
 const COR: Record<Status, string> = { existente: "#5b6478", nova: "#c4603a", demolir: "#f2b134" };
 type Ponto = { x: number; z: number };
 
@@ -16,13 +16,21 @@ export function enquadrar(d: Dados) {
   return { x: x - 1, z: z - 1, w: Math.max(...xs) - x + 2, h: Math.max(...zs) - z + 2 };
 }
 
-export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Dados) => void }) {
+/** Cantos únicos: paredes que se tocam compartilham o mesmo ponto. */
+function cantos(d: Dados): Ponto[] {
+  const m = new Map<string, Ponto>();
+  for (const p of d.paredes) for (const c of [{ x: p.x1, z: p.z1 }, { x: p.x2, z: p.z2 }]) m.set(`${c.x.toFixed(4)}:${c.z.toFixed(4)}`, c);
+  return [...m.values()];
+}
+
+export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Dados, passo?: boolean) => void }) {
   const [modo, setModo] = useState<Modo>("selecionar");
   const [sel, setSel] = useState<string | null>(null);
   const [inicio, setInicio] = useState<Ponto | null>(null);
   const [medida, setMedida] = useState("");
   const [vista, setVista] = useState(() => enquadrar(dados));
   const svg = useRef<SVGSVGElement>(null);
+  const arrasto = useRef<{ em: Ponto; primeiro: boolean } | null>(null);
   const parede = dados.paredes.find((p) => p.id === sel);
 
   function ponto(e: React.PointerEvent): Ponto {
@@ -32,11 +40,11 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
   }
 
   /** Gruda em cantos existentes; senão, grade de 10 cm e linha reta. */
-  function grudar(q: Ponto): Ponto {
+  function grudar(q: Ponto, ignorar?: Ponto): Ponto {
     const raio = vista.w * 0.015;
     for (const p of dados.paredes)
       for (const c of [{ x: p.x1, z: p.z1 }, { x: p.x2, z: p.z2 }])
-        if (Math.hypot(c.x - q.x, c.z - q.z) < raio) return c;
+        if (Math.hypot(c.x - q.x, c.z - q.z) < raio && !(ignorar && Math.hypot(c.x - ignorar.x, c.z - ignorar.z) < 1e-4)) return c;
     const r = { x: Math.round(q.x * 10) / 10, z: Math.round(q.z * 10) / 10 };
     if (inicio) {
       if (Math.abs(r.x - inicio.x) < raio) r.x = inicio.x;
@@ -47,7 +55,25 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
 
   const trocar = (p: Parede) => mudar({ ...dados, paredes: dados.paredes.map((w) => (w.id === p.id ? p : w)) });
 
+  function nomear(x: number, z: number, id?: string) {
+    const atual = dados.ambientes.find((a) => a.id === id);
+    const nome = prompt("Nome do ambiente (vazio para remover)", atual?.nome ?? "")?.trim().slice(0, 40);
+    if (nome === undefined) return;
+    if (!id) return nome ? mudar({ ...dados, ambientes: [...dados.ambientes, { id: novoId(), nome, x, z }] }) : undefined;
+    mudar({ ...dados, ambientes: nome ? dados.ambientes.map((a) => (a.id === id ? { ...a, nome } : a)) : dados.ambientes.filter((a) => a.id !== id) });
+  }
+
+  function mover(e: React.PointerEvent) {
+    const a = arrasto.current;
+    if (!a) return;
+    const q = grudar(ponto(e), a.em);
+    if (q.x === a.em.x && q.z === a.em.z) return;
+    mudar(moverCanto(dados, a.em, q), a.primeiro);
+    arrasto.current = { em: q, primeiro: false };
+  }
+
   function clicarFundo(e: React.PointerEvent) {
+    if (modo === "ambiente") { const q = ponto(e); return nomear(q.x, q.z); }
     if (modo !== "parede") return setSel(null);
     const q = grudar(ponto(e));
     if (!inicio) return setInicio(q);
@@ -82,7 +108,7 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
   return (
     <>
       <div className="linha">
-        {(["selecionar", "parede", "porta", "janela"] as Modo[]).map((m) => (
+        {(["selecionar", "parede", "porta", "janela", "ambiente"] as Modo[]).map((m) => (
           <button key={m} className={modo === m ? "on" : ""} onClick={() => { setModo(m); setInicio(null); }}>
             {m === "parede" ? "Desenhar parede" : m[0].toUpperCase() + m.slice(1)}
           </button>
@@ -109,7 +135,8 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
       )}
 
       <div className="card tela">
-        <svg ref={svg} viewBox={`${vista.x} ${vista.z} ${vista.w} ${vista.h}`} onPointerDown={clicarFundo}>
+        <svg ref={svg} viewBox={`${vista.x} ${vista.z} ${vista.w} ${vista.h}`} onPointerDown={clicarFundo} onPointerMove={mover}
+          onPointerUp={() => { arrasto.current = null; }} onPointerLeave={() => { arrasto.current = null; }} style={{ touchAction: "none" }}>
           {dados.fundo && (
             <image href={dados.fundo.src} x={0} y={0} width={dados.fundo.w * dados.fundo.mpp} height={dados.fundo.h * dados.fundo.mpp} opacity={0.55} />
           )}
@@ -128,6 +155,15 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
               </g>
             );
           })}
+          {dados.ambientes.map((a) => (
+            <text key={a.id} x={a.x} y={a.z} fontSize={vista.w * 0.026} fontWeight={700} textAnchor="middle" fill="#1b6b4a"
+              onPointerDown={(e) => { if (modo !== "ambiente") return; e.stopPropagation(); nomear(a.x, a.z, a.id); }}
+              style={{ cursor: modo === "ambiente" ? "pointer" : "default" }}>{a.nome}</text>
+          ))}
+          {modo === "selecionar" && cantos(dados).map((c) => (
+            <circle key={`${c.x}:${c.z}`} cx={c.x} cy={c.z} r={traco * 1.1} fill="#fff" stroke="#17203a" strokeWidth={traco * 0.3} style={{ cursor: "move" }}
+              onPointerDown={(e) => { e.stopPropagation(); arrasto.current = { em: c, primeiro: true }; }} />
+          ))}
           {inicio && <circle cx={inicio.x} cy={inicio.z} r={traco} fill="#e08a00" />}
         </svg>
       </div>
