@@ -1,5 +1,7 @@
 package br.com.marcoslab.obra.projeto;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
@@ -16,8 +18,12 @@ public class ProjetoController {
     public record Link(String token) {}
 
     private final ProjetoRepository repo;
+    private final ObjectMapper json;
 
-    public ProjetoController(ProjetoRepository repo) { this.repo = repo; }
+    public ProjetoController(ProjetoRepository repo, ObjectMapper json) {
+        this.repo = repo;
+        this.json = json;
+    }
 
     @GetMapping
     public List<ProjetoRepository.Resumo> listar(Principal eu) {
@@ -51,17 +57,20 @@ public class ProjetoController {
     /** Gera (ou troca) o link somente leitura; o link antigo deixa de valer. */
     @PostMapping("/{id}/link")
     public Link gerarLink(@PathVariable Long id, Principal eu) {
-        var p = buscar(id, eu);
-        p.setTokenLeitura(UUID.randomUUID().toString().replace("-", ""));
-        return new Link(repo.save(p).getTokenLeitura());
+        var token = UUID.randomUUID().toString().replace("-", "");
+        trocarToken(id, eu, token);
+        return new Link(token);
     }
 
     @DeleteMapping("/{id}/link")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revogarLink(@PathVariable Long id, Principal eu) {
-        var p = buscar(id, eu);
-        p.setTokenLeitura(null);
-        repo.save(p);
+        trocarToken(id, eu, null);
+    }
+
+    /** Atualiza só a coluna do token: regravar o projeto inteiro poderia apagar um salvamento simultâneo. */
+    private void trocarToken(Long id, Principal eu, String token) {
+        if (repo.definirToken(id, eu.getName(), token) == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     private Projeto salvar(Projeto p, Entrada e) {
@@ -69,6 +78,10 @@ public class ProjetoController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe um nome de até 120 letras");
         if (e.dados() != null && e.dados().length() > 4_000_000)
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Projeto grande demais");
+        if (e.dados() != null) {
+            try { json.readTree(e.dados()); }
+            catch (JsonProcessingException ex) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dados do projeto inválidos"); }
+        }
         p.setNome(e.nome().trim());
         p.setDados(e.dados());
         return repo.save(p);

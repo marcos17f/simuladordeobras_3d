@@ -31,6 +31,9 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
   const [vista, setVista] = useState(() => enquadrar(dados));
   const svg = useRef<SVGSVGElement>(null);
   const arrasto = useRef<{ em: Ponto; primeiro: boolean } | null>(null);
+  // último estado calculado: dois pointermove seguidos podem chegar antes de o React renderizar
+  const vivo = useRef(dados);
+  vivo.current = dados;
   const parede = dados.paredes.find((p) => p.id === sel);
 
   function ponto(e: React.PointerEvent): Ponto {
@@ -68,7 +71,8 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
     if (!a) return;
     const q = grudar(ponto(e), a.em);
     if (q.x === a.em.x && q.z === a.em.z) return;
-    mudar(moverCanto(dados, a.em, q), a.primeiro);
+    vivo.current = moverCanto(vivo.current, a.em, q);
+    mudar(vivo.current, a.primeiro);
     arrasto.current = { em: q, primeiro: false };
   }
 

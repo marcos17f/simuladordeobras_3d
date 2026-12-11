@@ -91,13 +91,16 @@ export default function Projeto() {
       await api(`/api/projetos/${id}`, { method: "PUT", body: JSON.stringify({ nome, dados: JSON.stringify(dados) }) });
       setSujo(false);
       setAviso("Projeto salvo.");
+      return true;
     } catch (e) {
       setAviso((e as Error).message);
+      return false;
     }
   }
 
   async function gerarLink() {
     if (token && !confirm("O link atual vai parar de funcionar. Gerar um novo?")) return;
+    if (sujo && !(await salvar())) return; // o cliente vê a versão salva
     try { setToken((await api<{ token: string }>(`/api/projetos/${id}/link`, { method: "POST" })).token); }
     catch (e) { setAviso((e as Error).message); }
   }
@@ -216,7 +219,7 @@ export default function Projeto() {
                 <button onClick={desativarLink}>Desativar</button>
               </>
             ) : <button onClick={gerarLink}>Gerar link somente leitura</button>}
-            <span className="mut">O cliente vê só o 3D, sem preços e sem editar.</span>
+            <span className="mut">O cliente vê só o 3D salvo, sem preços e sem editar. Salve depois de mudar a planta.</span>
           </div>
         </>
       )}

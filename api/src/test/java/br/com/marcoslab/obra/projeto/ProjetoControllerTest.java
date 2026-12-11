@@ -2,8 +2,11 @@ package br.com.marcoslab.obra.projeto;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.security.Principal;
 import java.util.List;
 import java.util.Optional;
@@ -14,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 class ProjetoControllerTest {
 
     private final ProjetoRepository repo = mock(ProjetoRepository.class);
-    private final ProjetoController c = new ProjetoController(repo);
+    private final ProjetoController c = new ProjetoController(repo, new ObjectMapper());
     private final Principal ana = () -> "ana@x.com";
     private final Principal beto = () -> "beto@x.com";
 
@@ -36,6 +39,7 @@ class ProjetoControllerTest {
         assertEquals(HttpStatus.NOT_FOUND, status(() -> c.buscar(1L, beto)));
         assertEquals(HttpStatus.NOT_FOUND, status(() -> c.excluir(1L, beto)));
         assertEquals(HttpStatus.NOT_FOUND, status(() -> c.gerarLink(1L, beto)));
+        assertEquals(HttpStatus.NOT_FOUND, status(() -> c.revogarLink(1L, beto)));
         verify(repo, never()).delete(any());
         verify(repo, never()).save(any());
     }
@@ -49,20 +53,26 @@ class ProjetoControllerTest {
     }
 
     @Test
-    void linkNovoTrocaOAntigoERevogarLimpa() {
-        var p = new Projeto();
-        p.setTokenLeitura("antigo");
-        when(repo.findByIdAndDono(1L, "ana@x.com")).thenReturn(Optional.of(p));
-        when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
-        var novo = c.gerarLink(1L, ana).token();
-        assertNotEquals("antigo", novo);
-        assertEquals(32, novo.length());
+    void linkMudaSoOTokenSemRegravarOProjeto() {
+        when(repo.definirToken(eq(1L), eq("ana@x.com"), anyString())).thenReturn(1);
+        var token = c.gerarLink(1L, ana).token();
+        assertEquals(32, token.length());
+        verify(repo).definirToken(1L, "ana@x.com", token);
+        verify(repo, never()).save(any());
+
+        when(repo.definirToken(1L, "ana@x.com", null)).thenReturn(1);
         c.revogarLink(1L, ana);
-        assertNull(p.getTokenLeitura());
+        verify(repo).definirToken(1L, "ana@x.com", null);
     }
 
     @Test
     void recusaNomeVazio() {
         assertEquals(HttpStatus.BAD_REQUEST, status(() -> c.criar(new ProjetoController.Entrada(" ", null), ana)));
+    }
+
+    @Test
+    void recusaDadosQueNaoSaoJson() {
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> c.criar(new ProjetoController.Entrada("Casa", "{quebrado"), ana)));
+        verify(repo, never()).save(any());
     }
 }
