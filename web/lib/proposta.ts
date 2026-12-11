@@ -45,6 +45,9 @@ export async function gerarProposta(nome: string, orc: Orcamento, imagens: Image
   });
   const fim = (pdf as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
   pdf.setFontSize(8);
-  pdf.text(pdf.splitTextToSize("Estimativa para conversa inicial, baseada em preços e consumos informados pelo profissional. Não substitui o levantamento do responsável técnico.", larg), 15, fim + 8);
+  const aviso: string[] = pdf.splitTextToSize("Estimativa para conversa inicial, baseada em preços e consumos informados pelo profissional. Não substitui o levantamento do responsável técnico.", larg);
+  let ya = fim + 8;
+  if (ya + aviso.length * 4 > 285) { pdf.addPage(); ya = 20; } // o aviso legal não pode ficar fora da página
+  pdf.text(aviso, 15, ya);
   pdf.save(`proposta-${nome.replace(/[^\w-]+/g, "_")}.pdf`);
 }

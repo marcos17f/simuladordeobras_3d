@@ -68,6 +68,7 @@ export default function Projeto() {
 
   // Ctrl+Z desfaz, Ctrl+Shift+Z (ou Ctrl+Y) refaz; campos de texto mantêm o desfazer nativo
   useEffect(() => {
+    if (captura !== null) return; // sem desfazer durante a captura do PDF
     const f = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest("input, textarea, select")) return;
       const k = e.key.toLowerCase();
@@ -78,7 +79,7 @@ export default function Projeto() {
     };
     addEventListener("keydown", f);
     return () => removeEventListener("keydown", f);
-  }, []);
+  }, [captura]);
 
   if (!dados) return <main><p className={aviso ? "erro" : "mut"}>{aviso || "Carregando..."}</p></main>;
 
@@ -115,13 +116,17 @@ export default function Projeto() {
     if (!orc) return;
     const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const imagens = [];
+    const canvas = async () => { // espera a cena montar (o chunk do 3D carrega sob demanda)
+      for (let t = 0; t < 50; t++) { const c = area.current?.querySelector("canvas"); if (c) return c; await espera(200); }
+      throw new Error("a cena 3D não carregou");
+    };
     try {
       for (let i = 0; i < ETAPAS.length; i++) {
         setAviso(`Gerando proposta: etapa ${i + 1} de ${ETAPAS.length}...`);
         setCaptura(i);
-        await espera(i === 0 ? 3000 : 1500); // a cena carrega e as peças animam até assentar
-        const c = area.current?.querySelector("canvas");
-        if (c) imagens.push({ titulo: ETAPAS[i][1], src: c.toDataURL("image/jpeg", 0.85), proporcao: c.height / c.width });
+        const c = await canvas();
+        await espera(i === 0 ? 2000 : 1500); // as peças animam até assentar
+        imagens.push({ titulo: ETAPAS[i][1], src: c.toDataURL("image/jpeg", 0.85), proporcao: c.height / c.width });
       }
       await gerarProposta(nome, orc, imagens);
       setAviso("Proposta gerada.");
@@ -253,7 +258,12 @@ export default function Projeto() {
       )}
       {captura !== null && (
         <div ref={area} aria-hidden style={{ position: "fixed", left: -10000, top: 0, width: 900 }}>
-          <Cena3D dados={dados} etapa={captura} />
+          <Cena3D dados={dados} etapa={captura} capturar />
+        </div>
+      )}
+      {captura !== null && ( // bloqueia a edição: a planta não pode mudar durante a captura
+        <div role="status" style={{ position: "fixed", inset: 0, background: "#fffc", display: "grid", placeItems: "center", zIndex: 10 }}>
+          <b>{aviso}</b>
         </div>
       )}
     </main>

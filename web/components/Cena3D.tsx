@@ -1,10 +1,10 @@
 "use client";
-import { Html, OrbitControls } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { comprimento } from "@/lib/planta";
-import type { Dados, Parede } from "@/lib/types";
+import type { Ambiente, Dados, Parede } from "@/lib/types";
 
 export const ETAPAS = [
   ["atual", "Atual"], ["demolicao", "Demolição"], ["fundacao", "Fundação"], ["pilares", "Pilares"], ["alvenaria", "Alvenaria"],
@@ -30,6 +30,35 @@ function Peca({ b }: { b: Bloco }) {
         <meshStandardMaterial color={b.cor} roughness={0.9} />
       </mesh>
     </group>
+  );
+}
+
+/** Nome do ambiente como sprite (textura de canvas): sai também na captura do PDF, ao contrário de HTML sobre o canvas. */
+function Rotulo({ a }: { a: Ambiente }) {
+  const tex = useMemo(() => {
+    const c = document.createElement("canvas");
+    const g = c.getContext("2d")!;
+    g.font = "600 40px system-ui, sans-serif";
+    c.width = Math.ceil(g.measureText(a.nome).width) + 32; // mudar o tamanho zera o contexto
+    c.height = 64;
+    g.font = "600 40px system-ui, sans-serif";
+    g.fillStyle = "rgba(255,255,255,0.88)";
+    g.beginPath();
+    g.roundRect(0, 0, c.width, c.height, 12);
+    g.fill();
+    g.fillStyle = "#17203a";
+    g.textBaseline = "middle";
+    g.fillText(a.nome, 16, 34);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, [a.nome]);
+  useEffect(() => () => tex.dispose(), [tex]);
+  const altura = 0.45, img = tex.image as HTMLCanvasElement;
+  return (
+    <sprite position={[a.x, 0.6, a.z]} scale={[(altura * img.width) / img.height, altura, 1]} renderOrder={10}>
+      <spriteMaterial map={tex} depthTest={false} transparent />
+    </sprite>
   );
 }
 
@@ -137,7 +166,8 @@ function Caminhada({ blocos, inicio, teclas }: { blocos: Bloco[]; inicio: [numbe
   return null;
 }
 
-export default function Cena3D({ dados, etapa }: { dados: Dados; etapa: number }) {
+/** capturar: guarda o buffer do WebGL para toDataURL (PDF). Fica desligado nas telas normais por custar memória. */
+export default function Cena3D({ dados, etapa, capturar = false }: { dados: Dados; etapa: number; capturar?: boolean }) {
   const [andando, setAndando] = useState(false);
   const [semTeto, setSemTeto] = useState(false);
   const teclas = useMemo(() => new Set<string>(), []);
@@ -157,7 +187,7 @@ export default function Cena3D({ dados, etapa }: { dados: Dados; etapa: number }
         {andando && <span className="linha">{botao("w", "▲")}{botao("s", "▼")}{botao("a", "◀")}{botao("d", "▶")}</span>}
       </div>
       <div className="card tela">
-        <Canvas key={andando ? "a" : "o"} shadows gl={{ preserveDrawingBuffer: true }} camera={{ position: [cx + raio, raio * 1.1, cz + raio * 1.3], fov: andando ? 70 : 45 }}>
+        <Canvas key={andando ? "a" : "o"} shadows gl={{ preserveDrawingBuffer: capturar }} camera={{ position: [cx + raio, raio * 1.1, cz + raio * 1.3], fov: andando ? 70 : 45 }}>
           <color attach="background" args={["#cfe0f2"]} />
           <hemisphereLight args={["#ffffff", andando ? "#d8d0c2" : "#6d7a55", 1.8]} />
           <directionalLight position={[cx + 8, 18, cz + 10]} intensity={1.8} castShadow shadow-mapSize={[2048, 2048]}
@@ -170,11 +200,7 @@ export default function Cena3D({ dados, etapa }: { dados: Dados; etapa: number }
             <planeGeometry args={[w, d]} />
             <meshStandardMaterial color={etapa >= 7 ? "#cdb89a" : "#a59c90"} />
           </mesh>
-          {dados.ambientes.map((a) => (
-            <Html key={a.id} position={[a.x, 0.15, a.z]} center distanceFactor={12} style={{ pointerEvents: "none" }}>
-              <span style={{ background: "#ffffffd9", padding: "2px 8px", borderRadius: 6, font: "600 14px system-ui", whiteSpace: "nowrap" }}>{a.nome}</span>
-            </Html>
-          ))}
+          {dados.ambientes.map((a) => <Rotulo key={a.id} a={a} />)}
           {blocos.map((b) => <Peca key={b.key} b={b} />)}
           {etapa >= 6 && !semTeto && dados.paredes.length > 0 && [-1, 1].map((lado) => (
             <mesh key={lado} position={[cx, dados.altura + 0.18 + sobe / 2, cz + lado * (d / 4 + 0.15)]} rotation-x={lado * Math.atan2(sobe, d / 2 + 0.3)} castShadow>
