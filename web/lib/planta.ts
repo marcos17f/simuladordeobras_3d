@@ -31,6 +31,12 @@ export const exemplo = (): Dados => ({
 });
 
 /** Mantém a abertura dentro da parede. */
+/** Já existe uma parede entre estes dois pontos (em qualquer sentido)? Evita contar duas vezes a parede que dois cômodos dividem. */
+export function paredeRepetida(ps: Parede[], a: { x: number; z: number }, b: { x: number; z: number }, tol = 0.05): boolean {
+  const igual = (x: number, z: number, p: { x: number; z: number }) => Math.hypot(x - p.x, z - p.z) < tol;
+  return ps.some((p) => (igual(p.x1, p.z1, a) && igual(p.x2, p.z2, b)) || (igual(p.x1, p.z1, b) && igual(p.x2, p.z2, a)));
+}
+
 export function ajustar(a: Abertura, total: number): Abertura {
   const largura = Math.min(a.largura, Math.max(total - 0.1, 0.1));
   return { ...a, largura, pos: Math.max(0, Math.min(a.pos, total - largura)) };

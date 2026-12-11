@@ -181,7 +181,7 @@ export default function Projeto() {
       </div>
       <div className="abas">
         {(["planta", "3d", "orcamento"] as const).map((a) => (
-          <button key={a} className={aba === a ? "on" : ""} onClick={() => setAba(a)}>
+          <button key={a} className={aba === a ? "on" : ""} onClick={() => { setAba(a); setAviso(""); }}>
             {{ planta: "1. Planta", "3d": "2. 3D por etapas", orcamento: "3. Orçamento" }[a]}
           </button>
         ))}

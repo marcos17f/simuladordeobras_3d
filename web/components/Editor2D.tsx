@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { ajustar, comprimento, escalar, moverCanto, novoId } from "@/lib/planta";
+import { ajustar, comprimento, escalar, moverCanto, novoId, paredeRepetida } from "@/lib/planta";
 import type { Dados, Parede, Status } from "@/lib/types";
 
 type Modo = "selecionar" | "parede" | "porta" | "janela" | "ambiente";
@@ -82,7 +82,7 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
     const q = grudar(ponto(e));
     if (!inicio) return setInicio(q);
     if (Math.hypot(q.x - inicio.x, q.z - inicio.z) > 0.1) {
-      mudar({ ...dados, paredes: [...dados.paredes, { id: novoId(), x1: inicio.x, z1: inicio.z, x2: q.x, z2: q.z, status: "nova", aberturas: [] }] });
+      if (!paredeRepetida(dados.paredes, inicio, q)) mudar({ ...dados, paredes: [...dados.paredes, { id: novoId(), x1: inicio.x, z1: inicio.z, x2: q.x, z2: q.z, status: "nova", aberturas: [] }] });
       setInicio(q); // continua desenhando a partir do último canto
     }
   }

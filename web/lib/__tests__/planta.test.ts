@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { desfazer, novo, refazer, registrar, sobrescrever } from "../historico";
-import { ajustar, moverCanto, vazio } from "../planta";
+import { ajustar, moverCanto, paredeRepetida, vazio } from "../planta";
 import type { Parede } from "../types";
 
 const w = (id: string, x1: number, z1: number, x2: number, z2: number): Parede =>
@@ -54,5 +54,16 @@ describe("histórico", () => {
     const h = novo(1);
     expect(desfazer(h)).toBe(h);
     expect(refazer(h)).toBe(h);
+  });
+});
+
+describe("paredeRepetida", () => {
+  const ps = [w("a", 0, 0, 5, 0)];
+  it("reconhece a mesma parede nos dois sentidos", () => {
+    expect(paredeRepetida(ps, { x: 0, z: 0 }, { x: 5, z: 0 })).toBe(true);
+    expect(paredeRepetida(ps, { x: 5, z: 0 }, { x: 0, z: 0 })).toBe(true);
+  });
+  it("aceita parede diferente", () => {
+    expect(paredeRepetida(ps, { x: 0, z: 0 }, { x: 5, z: 1 })).toBe(false);
   });
 });
