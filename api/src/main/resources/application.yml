@@ -1,6 +1,11 @@
 server:
   port: 8080
-  address: 127.0.0.1   # o MVP não tem login: não exponha na internet
+  address: 127.0.0.1   # só o proxy do Next fala com a API; atrás de HTTPS, ligue servlet.session.cookie.secure
+  servlet:
+    session:
+      cookie:
+        same-site: lax
+        http-only: true
   error:
     include-message: always
 spring:
