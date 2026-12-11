@@ -5,7 +5,7 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
     const erro = await r.json().catch(() => null);
     throw new Error(erro?.detail ?? erro?.message ?? "A API não respondeu. O backend está rodando?");
   }
-  return r.json();
+  return r.status === 204 ? (undefined as T) : r.json();
 }
 
 /** Reduz a foto no navegador antes de enviar (economiza upload e tokens). */

@@ -29,6 +29,16 @@ export default function Inicio() {
     }
   }
 
+  async function excluir(p: Resumo) {
+    if (!confirm(`Excluir o projeto "${p.nome}"? Não dá para desfazer.`)) return;
+    try {
+      await api(`/api/projetos/${p.id}`, { method: "DELETE" });
+      setLista((l) => l.filter((x) => x.id !== p.id));
+    } catch (err) {
+      setErro((err as Error).message);
+    }
+  }
+
   return (
     <main>
       <h1>Obra 3D</h1>
@@ -42,7 +52,8 @@ export default function Inicio() {
         {lista.map((p) => (
           <p key={p.id}>
             <Link href={`/projetos/${p.id}`}>{p.nome}</Link>{" "}
-            <span className="mut">· {new Date(p.atualizadoEm).toLocaleDateString("pt-BR")}</span>
+            <span className="mut">· {new Date(p.atualizadoEm).toLocaleDateString("pt-BR")}</span>{" "}
+            <button onClick={() => excluir(p)} aria-label={`Excluir ${p.nome}`}>Excluir</button>
           </p>
         ))}
       </div>
