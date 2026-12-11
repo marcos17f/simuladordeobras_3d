@@ -4,12 +4,15 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import Editor2D from "@/components/Editor2D";
+import Topo from "@/components/Topo";
 import { api, prepararImagem } from "@/lib/api";
 import { desfazer, novo, refazer, registrar, sobrescrever, type Hist } from "@/lib/historico";
 import { daIA, exemplo, vazio } from "@/lib/planta";
 import { gerarProposta } from "@/lib/proposta";
 import type { Dados, Orcamento, Precos } from "@/lib/types";
-import { ETAPAS } from "@/components/Cena3D";
+import Envio from "@/components/Envio";
+import Visualizador3D from "@/components/Visualizador3D";
+import { ETAPAS } from "@/lib/etapas";
 
 const Cena3D = dynamic(() => import("@/components/Cena3D"), { ssr: false });
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -25,8 +28,6 @@ export default function Projeto() {
   const dados = hist?.presente ?? null;
   const [versao, setVersao] = useState(0); // força o editor a reenquadrar
   const [aba, setAba] = useState<"planta" | "3d" | "orcamento">("planta");
-  const [etapa, setEtapa] = useState(0);
-  const [tocando, setTocando] = useState(false);
   const [orc, setOrc] = useState<Orcamento | null>(null);
   const [aviso, setAviso] = useState("");
   const [lendo, setLendo] = useState(false);
@@ -52,12 +53,6 @@ export default function Projeto() {
     }, 400);
     return () => clearTimeout(t);
   }, [dados]);
-
-  useEffect(() => {
-    if (!tocando) return;
-    const t = setTimeout(() => (etapa < ETAPAS.length - 1 ? setEtapa(etapa + 1) : setTocando(false)), 2200);
-    return () => clearTimeout(t);
-  }, [tocando, etapa]);
 
   useEffect(() => {
     if (!sujo) return;
@@ -171,17 +166,20 @@ export default function Projeto() {
     </label>
   );
 
-  const etapaOrc = orc?.etapas.find((e) => e.id === ETAPAS[etapa][0]);
+  const custos = orc ? Object.fromEntries(orc.etapas.map((e) => [e.id, e.total])) : undefined;
 
   return (
+    <>
+    <Topo>
+      {orc && <span className="topo-chip">Estimativa: <b>{brl(orc.total)}</b></span>}
+      <button className={`topo-btn ${sujo ? "on" : ""}`} onClick={salvar} disabled={lendo}>Salvar{sujo ? " *" : ""}</button>
+    </Topo>
     <main>
-      <div className="linha">
+      <div className="titulo">
         <Link href="/">← Projetos</Link>
         <h2>{nome}</h2>
-        <button className={sujo ? "on" : ""} onClick={salvar} disabled={lendo}>Salvar{sujo ? " *" : ""}</button>
-        {orc && <b>Estimativa: {brl(orc.total)}</b>}
       </div>
-      <div className="linha">
+      <div className="abas">
         {(["planta", "3d", "orcamento"] as const).map((a) => (
           <button key={a} className={aba === a ? "on" : ""} onClick={() => setAba(a)}>
             {{ planta: "1. Planta", "3d": "2. 3D por etapas", orcamento: "3. Orçamento" }[a]}
@@ -192,6 +190,9 @@ export default function Projeto() {
 
       {aba === "planta" && (
         <>
+          {!dados.paredes.length && !dados.fundo && (
+            <Envio ocupado={lendo} aoEscolher={enviarFoto} aoRecusar={setAviso} />
+          )}
           <div className="linha">
             {arquivo("Ler foto da planta com IA", true)}
             {arquivo("Só usar foto como fundo", false)}
@@ -208,12 +209,7 @@ export default function Projeto() {
 
       {aba === "3d" && (
         <>
-          <div className="etapas">
-            <button className="on" onClick={() => { if (!tocando && etapa === ETAPAS.length - 1) setEtapa(0); setTocando(!tocando); }}>{tocando ? "Pausar" : "Animar"}</button>
-            {ETAPAS.map(([k, n], i) => <button key={k} className={i === etapa ? "on" : ""} onClick={() => { setEtapa(i); setTocando(false); }}>{n}</button>)}
-          </div>
-          <p className="mut">{etapaOrc ? `Custo estimado desta etapa: ${brl(etapaOrc.total)}` : "Sem custo lançado nesta etapa."}</p>
-          <Cena3D dados={dados} etapa={etapa} />
+          <Visualizador3D dados={dados} titulo={nome} custos={custos} altura="calc(100vh - 210px)" />
           <div className="card linha">
             <b>Link para o cliente</b>
             {token ? (
@@ -267,5 +263,6 @@ export default function Projeto() {
         </div>
       )}
     </main>
+    </>
   );
 }

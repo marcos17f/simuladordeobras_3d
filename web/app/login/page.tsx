@@ -72,6 +72,9 @@ export default function Login() {
               <button type="button" onClick={() => setVer(!ver)} aria-pressed={ver}>{ver ? "Ocultar" : "Mostrar"}</button>
             </span>
           </label>
+          <label className="auth-ver">
+            <input type="checkbox" checked={ver} onChange={(e) => setVer(e.target.checked)} /> Mostrar senha
+          </label>
 
           {erro && <p className="auth-erro" role="alert">{erro}</p>}
 

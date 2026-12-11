@@ -4,12 +4,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { comprimento } from "@/lib/planta";
+import { sol } from "@/lib/sol";
 import type { Ambiente, Dados, Parede } from "@/lib/types";
 
-export const ETAPAS = [
-  ["atual", "Atual"], ["demolicao", "Demolição"], ["fundacao", "Fundação"], ["pilares", "Pilares"], ["alvenaria", "Alvenaria"],
-  ["cinta", "Cinta"], ["telhado", "Telhado"], ["reboco", "Reboco e piso"], ["pintura", "Pintura"], ["pronta", "Pronta"],
-] as const;
 
 type Bloco = { key: string; pos: [number, number, number]; tam: [number, number, number]; giro: number; cor: string; visivel: boolean; solido?: boolean };
 
@@ -167,30 +164,28 @@ function Caminhada({ blocos, inicio, teclas }: { blocos: Bloco[]; inicio: [numbe
 }
 
 /** capturar: guarda o buffer do WebGL para toDataURL (PDF). Fica desligado nas telas normais por custar memória. */
-export default function Cena3D({ dados, etapa, capturar = false }: { dados: Dados; etapa: number; capturar?: boolean }) {
-  const [andando, setAndando] = useState(false);
-  const [semTeto, setSemTeto] = useState(false);
-  const teclas = useMemo(() => new Set<string>(), []);
+type Props = {
+  dados: Dados; etapa: number; capturar?: boolean;
+  andando?: boolean; semTeto?: boolean; hora?: number; sombras?: boolean;
+  teclas?: Set<string>; // teclas de caminhada vindas do visualizador (botões na tela)
+  cheia?: boolean; // ocupa o contêiner inteiro em vez de ser um cartão
+};
+
+export default function Cena3D({ dados, etapa, capturar = false, andando = false, semTeto = false, hora = 11, sombras = true, teclas: teclasFora, cheia = false }: Props) {
+  const interno = useMemo(() => new Set<string>(), []);
+  const teclas = teclasFora ?? interno;
+  const luz = sol(hora);
   const blocos = montar(dados, etapa);
   const { cx, cz, w, d } = caixa(dados);
   const raio = Math.max(w, d, 6);
   const sobe = raio * 0.1, agua = Math.hypot(d / 2 + 0.3, sobe);
-  const botao = (k: string, txt: string) => (
-    <button onPointerDown={() => teclas.add(k)} onPointerUp={() => teclas.delete(k)} onPointerLeave={() => teclas.delete(k)}>{txt}</button>
-  );
 
   return (
-    <>
-      <div className="linha">
-        <button className={semTeto ? "on" : ""} onClick={() => setSemTeto(!semTeto)}>Sem telhado</button>
-        <button className={andando ? "on" : ""} onClick={() => setAndando(!andando)}>{andando ? "Sair da caminhada" : "Caminhar"}</button>
-        {andando && <span className="linha">{botao("w", "▲")}{botao("s", "▼")}{botao("a", "◀")}{botao("d", "▶")}</span>}
-      </div>
-      <div className="card tela">
-        <Canvas key={andando ? "a" : "o"} shadows gl={{ preserveDrawingBuffer: capturar }} camera={{ position: [cx + raio, raio * 1.1, cz + raio * 1.3], fov: andando ? 70 : 45 }}>
-          <color attach="background" args={["#cfe0f2"]} />
-          <hemisphereLight args={["#ffffff", andando ? "#d8d0c2" : "#6d7a55", 1.8]} />
-          <directionalLight position={[cx + 8, 18, cz + 10]} intensity={1.8} castShadow shadow-mapSize={[2048, 2048]}
+      <div className={cheia ? "cena-cheia" : "card tela"}>
+        <Canvas key={andando ? "a" : "o"} shadows={sombras} gl={{ preserveDrawingBuffer: capturar }} camera={{ position: [cx + raio, raio * 1.1, cz + raio * 1.3], fov: andando ? 70 : 45 }}>
+          <color attach="background" args={[luz.ceu]} />
+          <hemisphereLight args={["#ffffff", andando ? "#d8d0c2" : "#6d7a55", luz.ambiente]} />
+          <directionalLight position={[cx + luz.pos[0], luz.pos[1], cz + luz.pos[2]]} intensity={luz.intensidade} castShadow={sombras} shadow-mapSize={[2048, 2048]}
             shadow-camera-left={-25} shadow-camera-right={25} shadow-camera-top={25} shadow-camera-bottom={-25} />
           <mesh rotation-x={-Math.PI / 2} position={[cx, -0.03, cz]} receiveShadow>
             <planeGeometry args={[120, 120]} />
@@ -202,10 +197,10 @@ export default function Cena3D({ dados, etapa, capturar = false }: { dados: Dado
           </mesh>
           {dados.ambientes.map((a) => <Rotulo key={a.id} a={a} />)}
           {blocos.map((b) => <Peca key={b.key} b={b} />)}
-          {etapa >= 6 && !semTeto && dados.paredes.length > 0 && [-1, 1].map((lado) => (
+          {etapa >= 6 && dados.paredes.length > 0 && [-1, 1].map((lado) => (
             <mesh key={lado} position={[cx, dados.altura + 0.18 + sobe / 2, cz + lado * (d / 4 + 0.15)]} rotation-x={lado * Math.atan2(sobe, d / 2 + 0.3)} castShadow>
               <boxGeometry args={[w + 0.6, 0.08, agua]} />
-              <meshStandardMaterial color="#3f5373" />
+              <meshStandardMaterial color="#3f5373" transparent opacity={semTeto ? 0.22 : 1} depthWrite={!semTeto} />
             </mesh>
           ))}
           {andando
@@ -213,6 +208,5 @@ export default function Cena3D({ dados, etapa, capturar = false }: { dados: Dado
             : <OrbitControls target={[cx, 1, cz]} maxPolarAngle={1.45} />}
         </Canvas>
       </div>
-    </>
   );
 }

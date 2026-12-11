@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import Topo from "@/components/Topo";
 import { api } from "@/lib/api";
 import { vazio } from "@/lib/planta";
 
@@ -9,12 +10,13 @@ type Resumo = { id: number; nome: string; atualizadoEm: string };
 
 export default function Inicio() {
   const [lista, setLista] = useState<Resumo[]>([]);
+  const [carregou, setCarregou] = useState(false);
   const [nome, setNome] = useState("");
   const [erro, setErro] = useState("");
   const router = useRouter();
 
   useEffect(() => {
-    api<Resumo[]>("/api/projetos").then(setLista).catch((e) => setErro(e.message));
+    api<Resumo[]>("/api/projetos").then(setLista).catch((e) => setErro(e.message)).finally(() => setCarregou(true));
   }, []);
 
   async function criar(e: React.FormEvent) {
@@ -45,23 +47,36 @@ export default function Inicio() {
   }
 
   return (
-    <main>
-      <div className="linha"><h1>Obra 3D</h1><button onClick={sair}>Sair</button></div>
-      <form className="card linha" onSubmit={criar}>
-        <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome da obra" aria-label="Nome da obra" required maxLength={120} />
-        <button className="on">Novo projeto</button>
-      </form>
-      {erro && <p className="erro">{erro}</p>}
-      <div className="card">
-        {lista.length === 0 && <p className="mut">Nenhum projeto ainda.</p>}
-        {lista.map((p) => (
-          <p key={p.id}>
-            <Link href={`/projetos/${p.id}`}>{p.nome}</Link>{" "}
-            <span className="mut">· {new Date(p.atualizadoEm).toLocaleDateString("pt-BR")}</span>{" "}
-            <button onClick={() => excluir(p)} aria-label={`Excluir ${p.nome}`}>Excluir</button>
-          </p>
-        ))}
-      </div>
-    </main>
+    <>
+      <Topo><button className="topo-btn" onClick={sair}>Sair</button></Topo>
+      <main>
+        <section className="novo card">
+          <div>
+            <h1>Meus projetos</h1>
+            <p className="mut">Dê um nome à obra para começar. Depois envie a planta.</p>
+          </div>
+          <form className="linha" onSubmit={criar}>
+            <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome da obra" aria-label="Nome da obra" required maxLength={120} />
+            <button className="on">Novo projeto</button>
+          </form>
+        </section>
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        {carregou && lista.length === 0 && !erro && (
+          <div className="vazio card"><b>Nenhum projeto ainda</b><span className="mut">Crie o primeiro acima.</span></div>
+        )}
+        <div className="projetos">
+          {lista.map((p) => (
+            <article key={p.id} className="projeto card">
+              <Link href={`/projetos/${p.id}`} className="projeto-nome">{p.nome}</Link>
+              <span className="mut">Atualizado em {new Date(p.atualizadoEm).toLocaleDateString("pt-BR")}</span>
+              <div className="linha">
+                <Link href={`/projetos/${p.id}`} className="btn on" aria-label={`Abrir ${p.nome}`}>Abrir</Link>
+                <button onClick={() => excluir(p)} aria-label={`Excluir ${p.nome}`}>Excluir</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </main>
+    </>
   );
 }

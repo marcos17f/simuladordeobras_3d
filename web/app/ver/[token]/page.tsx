@@ -1,19 +1,16 @@
 "use client";
-import dynamic from "next/dynamic";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import Topo from "@/components/Topo";
 import { api } from "@/lib/api";
 import { vazio } from "@/lib/planta";
 import type { Dados } from "@/lib/types";
-import { ETAPAS } from "@/components/Cena3D";
-
-const Cena3D = dynamic(() => import("@/components/Cena3D"), { ssr: false });
+import Visualizador3D from "@/components/Visualizador3D";
 
 /** Visão do cliente: só olha o 3D por etapas. Sem login, sem edição e sem preços. */
 export default function Ver() {
   const { token } = useParams<{ token: string }>();
   const [obra, setObra] = useState<{ nome: string; dados: Dados } | null>(null);
-  const [etapa, setEtapa] = useState(ETAPAS.length - 1);
   const [erro, setErro] = useState("");
 
   useEffect(() => {
@@ -24,12 +21,11 @@ export default function Ver() {
 
   if (!obra) return <main><p className={erro ? "erro" : "mut"}>{erro || "Carregando..."}</p></main>;
   return (
+    <>
+    <Topo publico><span className="topo-chip">Visualização do projeto</span></Topo>
     <main>
-      <h2>{obra.nome}</h2>
-      <div className="etapas">
-        {ETAPAS.map(([k, n], i) => <button key={k} className={i === etapa ? "on" : ""} onClick={() => setEtapa(i)}>{n}</button>)}
-      </div>
-      <Cena3D dados={obra.dados} etapa={etapa} />
+      <Visualizador3D dados={obra.dados} titulo={obra.nome} altura="calc(100vh - 100px)" />
     </main>
+    </>
   );
 }
