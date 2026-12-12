@@ -8,7 +8,29 @@ export const PRECOS: Precos = {
   demolicaoM2: 35, concretoM3: 650, bloco: 1.2, blocosPorM2: 25, maoAlvenariaM2: 45,
   telhadoM2: 140, rebocoM2: 38, pisoM2: 90, pinturaM2: 22,
 };
-export const vazio = (): Dados => ({ paredes: [], altura: 2.8, precos: PRECOS, fundo: null, ambientes: [] });
+export const vazio = (): Dados => ({ paredes: [], altura: 2.8, precos: { ...PRECOS }, fundo: null, ambientes: [] });
+
+/** Garante estrutura válida mesmo para JSONs antigos ou parciais vindos do banco. */
+export function normalizarDados(raw: unknown): Dados {
+  const base = vazio();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return base;
+  const d = raw as Partial<Dados>;
+  const altura = typeof d.altura === "number" && Number.isFinite(d.altura) && d.altura >= 2 && d.altura <= 6 ? d.altura : base.altura;
+  const precos = { ...PRECOS };
+  if (d.precos && typeof d.precos === "object") {
+    for (const k of Object.keys(PRECOS) as (keyof Precos)[]) {
+      const v = d.precos[k];
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0) precos[k] = v;
+    }
+  }
+  return {
+    paredes: Array.isArray(d.paredes) ? d.paredes : [],
+    altura,
+    precos,
+    fundo: d.fundo && typeof d.fundo === "object" ? d.fundo : null,
+    ambientes: Array.isArray(d.ambientes) ? d.ambientes : [],
+  };
+}
 
 const p = (x1: number, z1: number, x2: number, z2: number, status: Parede["status"] = "existente",
   aberturas: Abertura[] = []): Parede => ({ id: novoId(), x1, z1, x2, z2, status, aberturas });
@@ -37,8 +59,10 @@ export function paredeRepetida(ps: Parede[], a: { x: number; z: number }, b: { x
   return ps.some((p) => (igual(p.x1, p.z1, a) && igual(p.x2, p.z2, b)) || (igual(p.x1, p.z1, b) && igual(p.x2, p.z2, a)));
 }
 
+/** Mantém a abertura dentro da parede. */
 export function ajustar(a: Abertura, total: number): Abertura {
-  const largura = Math.min(a.largura, Math.max(total - 0.1, 0.1));
+  const maxLarg = total > 0.2 ? total - 0.1 : Math.max(total * 0.8, 0);
+  const largura = Math.min(Math.max(a.largura, 0), maxLarg);
   return { ...a, largura, pos: Math.max(0, Math.min(a.pos, total - largura)) };
 }
 

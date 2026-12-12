@@ -36,16 +36,17 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
   vivo.current = dados;
   const parede = dados.paredes.find((p) => p.id === sel);
 
-  function ponto(e: React.PointerEvent): Ponto {
-    const m = svg.current!.getScreenCTM()!.inverse();
-    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
+  function ponto(e: React.PointerEvent): Ponto | null {
+    const ctm = svg.current?.getScreenCTM();
+    if (!ctm) return null;
+    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
     return { x: q.x, z: q.y };
   }
 
   /** Gruda em cantos existentes; senão, grade de 10 cm e linha reta. */
   function grudar(q: Ponto, ignorar?: Ponto): Ponto {
     const raio = vista.w * 0.015;
-    for (const p of dados.paredes)
+    for (const p of vivo.current.paredes)
       for (const c of [{ x: p.x1, z: p.z1 }, { x: p.x2, z: p.z2 }])
         if (Math.hypot(c.x - q.x, c.z - q.z) < raio && !(ignorar && Math.hypot(c.x - ignorar.x, c.z - ignorar.z) < 1e-4)) return c;
     const r = { x: Math.round(q.x * 10) / 10, z: Math.round(q.z * 10) / 10 };
@@ -69,17 +70,23 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
   function mover(e: React.PointerEvent) {
     const a = arrasto.current;
     if (!a) return;
-    const q = grudar(ponto(e), a.em);
+    const p = ponto(e);
+    if (!p) return;
+    const q = grudar(p, a.em);
     if (q.x === a.em.x && q.z === a.em.z) return;
-    vivo.current = moverCanto(vivo.current, a.em, q);
+    const proximo = moverCanto(vivo.current, a.em, q);
+    if (proximo.paredes.some((w) => comprimento(w) < 0.05)) return; // evita colapsar parede para comprimento zero
+    vivo.current = proximo;
     mudar(vivo.current, a.primeiro);
     arrasto.current = { em: q, primeiro: false };
   }
 
   function clicarFundo(e: React.PointerEvent) {
-    if (modo === "ambiente") { const q = ponto(e); return nomear(q.x, q.z); }
+    if (modo === "ambiente") { const q = ponto(e); if (q) nomear(q.x, q.z); return; }
     if (modo !== "parede") return setSel(null);
-    const q = grudar(ponto(e));
+    const p = ponto(e);
+    if (!p) return;
+    const q = grudar(p);
     if (!inicio) return setInicio(q);
     if (Math.hypot(q.x - inicio.x, q.z - inicio.z) > 0.1) {
       if (!paredeRepetida(dados.paredes, inicio, q)) mudar({ ...dados, paredes: [...dados.paredes, { id: novoId(), x1: inicio.x, z1: inicio.z, x2: q.x, z2: q.z, status: "nova", aberturas: [] }] });
@@ -93,6 +100,7 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
     setSel(p.id);
     if (modo === "porta" || modo === "janela") {
       const q = ponto(e), total = comprimento(p);
+      if (!q || total < 0.1) return;
       const t = ((q.x - p.x1) * (p.x2 - p.x1) + (q.z - p.z1) * (p.z2 - p.z1)) / total;
       const largura = modo === "porta" ? 0.9 : 1.4;
       trocar({ ...p, aberturas: [...p.aberturas, ajustar({ tipo: modo, pos: t - largura / 2, largura }, total)] });
@@ -140,7 +148,7 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
 
       <div className="card tela">
         <svg ref={svg} viewBox={`${vista.x} ${vista.z} ${vista.w} ${vista.h}`} onPointerDown={clicarFundo} onPointerMove={mover}
-          onPointerUp={() => { arrasto.current = null; }} onPointerLeave={() => { arrasto.current = null; }} style={{ touchAction: "none" }}>
+          onPointerUp={() => { arrasto.current = null; }} onPointerCancel={() => { arrasto.current = null; }} style={{ touchAction: "none" }}>
           {dados.fundo && (
             <image href={dados.fundo.src} x={0} y={0} width={dados.fundo.w * dados.fundo.mpp} height={dados.fundo.h * dados.fundo.mpp} opacity={0.55} />
           )}
@@ -166,7 +174,11 @@ export default function Editor2D({ dados, mudar }: { dados: Dados; mudar: (d: Da
           ))}
           {modo === "selecionar" && cantos(dados).map((c) => (
             <circle key={`${c.x}:${c.z}`} cx={c.x} cy={c.z} r={traco * 1.1} fill="#fff" stroke="#17203a" strokeWidth={traco * 0.3} style={{ cursor: "move" }}
-              onPointerDown={(e) => { e.stopPropagation(); arrasto.current = { em: c, primeiro: true }; }} />
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                svg.current?.setPointerCapture?.(e.pointerId);
+                arrasto.current = { em: c, primeiro: true };
+              }} />
           ))}
           {inicio && <circle cx={inicio.x} cy={inicio.z} r={traco} fill="#e08a00" />}
         </svg>

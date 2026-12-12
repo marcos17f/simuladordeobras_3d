@@ -12,6 +12,7 @@ export default function Inicio() {
   const [lista, setLista] = useState<Resumo[]>([]);
   const [carregou, setCarregou] = useState(false);
   const [nome, setNome] = useState("");
+  const [criando, setCriando] = useState(false);
   const [erro, setErro] = useState("");
   const router = useRouter();
 
@@ -21,6 +22,9 @@ export default function Inicio() {
 
   async function criar(e: React.FormEvent) {
     e.preventDefault();
+    if (criando) return;
+    setCriando(true);
+    setErro("");
     try {
       const p = await api<{ id: number }>("/api/projetos", {
         method: "POST", body: JSON.stringify({ nome, dados: JSON.stringify(vazio()) }),
@@ -28,6 +32,7 @@ export default function Inicio() {
       router.push(`/projetos/${p.id}`);
     } catch (err) {
       setErro((err as Error).message);
+      setCriando(false);
     }
   }
 
@@ -57,7 +62,7 @@ export default function Inicio() {
           </div>
           <form className="linha" onSubmit={criar}>
             <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome da obra" aria-label="Nome da obra" required maxLength={120} />
-            <button className="on">Novo projeto</button>
+            <button className="on" disabled={criando}>{criando ? "Criando..." : "Novo projeto"}</button>
           </form>
         </section>
         {erro && <p className="erro" role="alert">{erro}</p>}

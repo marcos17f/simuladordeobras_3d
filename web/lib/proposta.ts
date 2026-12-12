@@ -20,11 +20,13 @@ export async function gerarProposta(nome: string, orc: Orcamento, imagens: Image
   const larg = pdf.internal.pageSize.getWidth() - 30;
 
   pdf.setFontSize(20);
-  pdf.text(`Proposta: ${nome}`, 15, 22);
+  const tituloLinhas: string[] = pdf.splitTextToSize(`Proposta: ${nome}`, larg);
+  pdf.text(tituloLinhas, 15, 22);
+  const yData = 22 + tituloLinhas.length * 8;
   pdf.setFontSize(10);
-  pdf.text(`Emitida em ${new Date().toLocaleDateString("pt-BR")}`, 15, 29);
+  pdf.text(`Emitida em ${new Date().toLocaleDateString("pt-BR")}`, 15, yData);
 
-  let y = 38;
+  let y = yData + 9;
   for (const img of imagens) {
     const altImg = Math.min(larg * img.proporcao, 110);
     if (y + altImg + 12 > 285) { pdf.addPage(); y = 20; }

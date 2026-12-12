@@ -41,9 +41,6 @@ main.auth { max-width: none; padding: 0; gap: 0; min-height: 100vh; grid-templat
 .auth-abas { display: grid; grid-template-columns: 1fr 1fr; background: #eef0f5; border-radius: 10px; padding: 4px; }
 .auth-abas button { border: 0; background: transparent; padding: 8px; font-weight: 600; color: var(--mut); border-radius: 8px; }
 .auth-abas button.ativa { background: var(--card); color: var(--fg); box-shadow: 0 1px 4px #17203a26; }
-.auth-senha { position: relative; display: block; }
-.auth-senha input { padding-right: 84px; }
-.auth-senha button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: #a8380a; font-size: 12px; font-weight: 600; padding: 6px 8px; }
 .auth-erro { background: #fdecea; color: #a52b1d; border: 1px solid #f3c1bb; border-radius: 8px; padding: 9px 12px; }
 .auth-enviar { background: var(--acc); border-color: var(--acc); color: #fff; font-weight: 700; padding: 12px; font-size: 15px; }
 .auth-enviar:hover:not(:disabled) { background: #a8380a; }

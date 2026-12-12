@@ -1,11 +1,11 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ETAPAS } from "@/lib/etapas";
+import { brl } from "@/lib/proposta";
 import type { Dados } from "@/lib/types";
 
 const Cena3D = dynamic(() => import("@/components/Cena3D"), { ssr: false });
-const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const VELOCIDADES = [0.5, 1, 2, 4];
 const LEGENDA = [["#ded8cc", "Existente (mantido)"], ["#f2b134", "A demolir"], ["#8e949e", "Concreto armado"], ["#c4603a", "Tijolo novo"], ["#3f5373", "Telhado novo"]];
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -33,29 +33,38 @@ export default function Visualizador3D({ dados, titulo, custos, altura = "calc(1
     return () => clearTimeout(t);
   }, [tocando, etapa, vel, ultima]);
 
-  useEffect(() => {
-    const f = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, textarea, select, button")) return;
-      const k = e.key;
-      if (k === " ") { e.preventDefault(); iniciar(); }
-      else if (k === "Enter") setAndando((a) => !a);
-      else if (k.toLowerCase() === "h") setOculto((o) => !o);
-      else if (k === "-") setVel((v) => Math.max(0, v - 1));
-      else if (k === "+" || k === "=") setVel((v) => Math.min(VELOCIDADES.length - 1, v + 1));
-      else if (!andando && k === "ArrowRight") { setTocando(false); setEtapa((s) => Math.min(ultima, s + 1)); }
-      else if (!andando && k === "ArrowLeft") { setTocando(false); setEtapa((s) => Math.max(0, s - 1)); }
-    };
-    addEventListener("keydown", f);
-    return () => removeEventListener("keydown", f);
-  });
-
   function iniciar() {
     if (!tocando && etapa === ultima) setEtapa(0);
     setTocando(!tocando);
   }
 
+  const aoTeclar = useRef<(e: KeyboardEvent) => void>(() => {});
+  aoTeclar.current = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element | null)?.closest?.("input, textarea, select, button")) return;
+    const k = e.key;
+    if (k === " ") { e.preventDefault(); iniciar(); }
+    else if (k === "Enter") setAndando((a) => !a);
+    else if (k.toLowerCase() === "h") setOculto((o) => !o);
+    else if (k === "-") setVel((v) => Math.max(0, v - 1));
+    else if (k === "+" || k === "=") setVel((v) => Math.min(VELOCIDADES.length - 1, v + 1));
+    else if (!andando && k === "ArrowRight") { setTocando(false); setEtapa((s) => Math.min(ultima, s + 1)); }
+    else if (!andando && k === "ArrowLeft") { setTocando(false); setEtapa((s) => Math.max(0, s - 1)); }
+  };
+
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => aoTeclar.current(e);
+    addEventListener("keydown", f);
+    return () => removeEventListener("keydown", f);
+  }, []);
+
   const botao = (k: string, txt: string) => (
-    <button onPointerDown={() => teclas.add(k)} onPointerUp={() => teclas.delete(k)} onPointerLeave={() => teclas.delete(k)}>{txt}</button>
+    <button
+      onPointerDown={() => teclas.add(k)}
+      onPointerUp={() => teclas.delete(k)}
+      onPointerLeave={() => teclas.delete(k)}
+      onPointerCancel={() => teclas.delete(k)}
+      onBlur={() => teclas.delete(k)}
+    >{txt}</button>
   );
 
   return (

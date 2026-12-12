@@ -67,10 +67,7 @@ export default function Login() {
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="voce@exemplo.com" required autoComplete="email" autoFocus />
           </label>
           <label>Senha
-            <span className="auth-senha">
-              <input type={ver ? "text" : "password"} value={senha} onChange={(e) => setSenha(e.target.value)} placeholder={criar ? "Mínimo de 8 caracteres" : "Sua senha"} required minLength={8} maxLength={72} autoComplete={criar ? "new-password" : "current-password"} />
-              <button type="button" onClick={() => setVer(!ver)} aria-pressed={ver}>{ver ? "Ocultar" : "Mostrar"}</button>
-            </span>
+            <input type={ver ? "text" : "password"} value={senha} onChange={(e) => setSenha(e.target.value)} placeholder={criar ? "Mínimo de 8 caracteres" : "Sua senha"} required minLength={8} maxLength={72} autoComplete={criar ? "new-password" : "current-password"} />
           </label>
           <label className="auth-ver">
             <input type="checkbox" checked={ver} onChange={(e) => setVer(e.target.checked)} /> Mostrar senha

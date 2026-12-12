@@ -7,30 +7,64 @@ import Editor2D from "@/components/Editor2D";
 import Topo from "@/components/Topo";
 import { api, prepararImagem } from "@/lib/api";
 import { desfazer, novo, refazer, registrar, sobrescrever, type Hist } from "@/lib/historico";
-import { daIA, exemplo, vazio } from "@/lib/planta";
-import { gerarProposta } from "@/lib/proposta";
+import { daIA, exemplo, normalizarDados, vazio } from "@/lib/planta";
+import { brl, gerarProposta } from "@/lib/proposta";
 import type { Dados, Orcamento, Precos } from "@/lib/types";
 import Envio from "@/components/Envio";
 import Visualizador3D from "@/components/Visualizador3D";
 import { ETAPAS } from "@/lib/etapas";
 
 const Cena3D = dynamic(() => import("@/components/Cena3D"), { ssr: false });
-const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const ROTULOS: Record<keyof Precos, string> = {
   demolicaoM2: "Demolição (m²)", concretoM3: "Concreto (m³)", bloco: "Bloco (un)", blocosPorM2: "Blocos por m²",
   maoAlvenariaM2: "Mão de obra alvenaria (m²)", telhadoM2: "Telhado (m²)", rebocoM2: "Reboco (m²)", pisoM2: "Piso (m²)", pinturaM2: "Pintura (m²)",
 };
 
+/** Input numérico que permite digitar livremente sem enviar 0 ou NaN para o estado. */
+function CampoNumero({ valor, min, max, step, style, aoMudar }: {
+  valor: number; min: number; max?: number; step: number | "any"; style?: React.CSSProperties; aoMudar: (v: number) => void;
+}) {
+  const [texto, setTexto] = useState(String(valor));
+  const [focado, setFocado] = useState(false);
+  const exibido = focado ? texto : String(valor);
+  return (
+    <input
+      type="number"
+      min={min}
+      max={max}
+      step={step}
+      style={style}
+      value={exibido}
+      onFocus={() => { setFocado(true); setTexto(String(valor)); }}
+      onBlur={() => {
+        setFocado(false);
+        const n = Number(texto.replace(",", "."));
+        if (!Number.isFinite(n)) return;
+        const limitado = max !== undefined ? Math.min(max, Math.max(min, n)) : Math.max(min, n);
+        if (limitado !== valor) aoMudar(limitado);
+      }}
+      onChange={(e) => {
+        setTexto(e.target.value);
+        const n = e.target.valueAsNumber;
+        if (Number.isFinite(n) && n >= min && (max === undefined || n <= max)) aoMudar(n);
+      }}
+    />
+  );
+}
+
 export default function Projeto() {
   const { id } = useParams<{ id: string }>();
   const [nome, setNome] = useState("");
   const [hist, setHist] = useState<Hist<Dados> | null>(null);
+  const histRef = useRef(hist);
+  histRef.current = hist;
   const dados = hist?.presente ?? null;
   const [versao, setVersao] = useState(0); // força o editor a reenquadrar
   const [aba, setAba] = useState<"planta" | "3d" | "orcamento">("planta");
   const [orc, setOrc] = useState<Orcamento | null>(null);
   const [aviso, setAviso] = useState("");
   const [lendo, setLendo] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [sujo, setSujo] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [captura, setCaptura] = useState<number | null>(null); // etapa sendo fotografada para o PDF
@@ -38,20 +72,30 @@ export default function Projeto() {
 
   useEffect(() => {
     api<{ nome: string; dados: string | null; tokenLeitura: string | null }>(`/api/projetos/${id}`)
-      .then((p) => { setNome(p.nome); setToken(p.tokenLeitura); setHist(novo({ ...vazio(), ...JSON.parse(p.dados || "{}") })); })
+      .then((p) => {
+        setNome(p.nome);
+        setToken(p.tokenLeitura);
+        let parsed: unknown = {};
+        try { parsed = JSON.parse(p.dados || "{}"); } catch { parsed = {}; }
+        setHist(novo(normalizarDados(parsed)));
+      })
       .catch((e) => setAviso(e.message));
   }, [id]);
 
-  // recalcula o orçamento no backend, com uma pequena espera
+  // recalcula o orçamento no backend, com espera e cancelamento da chamada anterior
   useEffect(() => {
     if (!dados) return;
+    const ac = new AbortController();
     const t = setTimeout(() => {
       api<Orcamento>("/api/orcamento", {
         method: "POST",
+        signal: ac.signal,
         body: JSON.stringify({ planta: { paredes: dados.paredes, altura: dados.altura }, precos: dados.precos }),
-      }).then(setOrc).catch((e) => setAviso(e.message));
+      }).then(setOrc).catch((e) => {
+        if ((e as Error).name !== "AbortError") setAviso((e as Error).message);
+      });
     }, 400);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); ac.abort(); };
   }, [dados]);
 
   useEffect(() => {
@@ -65,11 +109,15 @@ export default function Projeto() {
   useEffect(() => {
     if (captura !== null) return; // sem desfazer durante a captura do PDF
     const f = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).closest("input, textarea, select")) return;
+      if (!(e.ctrlKey || e.metaKey) || (e.target as Element | null)?.closest?.("input, textarea, select")) return;
       const k = e.key.toLowerCase();
       if (k !== "z" && k !== "y") return;
       e.preventDefault();
-      setHist((h) => h && (k === "y" || e.shiftKey ? refazer(h) : desfazer(h)));
+      const h = histRef.current;
+      if (!h) return;
+      const prox = k === "y" || e.shiftKey ? refazer(h) : desfazer(h);
+      if (prox === h) return;
+      setHist(prox);
       setSujo(true);
     };
     addEventListener("keydown", f);
@@ -83,14 +131,19 @@ export default function Projeto() {
   const substituir = (d: Dados) => { mudar(d); setVersao((v) => v + 1); };
 
   async function salvar() {
+    if (salvando) return false;
+    setSalvando(true);
     try {
-      await api(`/api/projetos/${id}`, { method: "PUT", body: JSON.stringify({ nome, dados: JSON.stringify(dados) }) });
+      const atual = histRef.current?.presente ?? dados;
+      await api(`/api/projetos/${id}`, { method: "PUT", body: JSON.stringify({ nome, dados: JSON.stringify(atual) }) });
       setSujo(false);
       setAviso("Projeto salvo.");
       return true;
     } catch (e) {
       setAviso((e as Error).message);
       return false;
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -110,6 +163,7 @@ export default function Projeto() {
   async function proposta() {
     if (!orc) return;
     const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const proximoQuadro = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
     const imagens = [];
     const canvas = async () => { // espera a cena montar (o chunk do 3D carrega sob demanda)
       for (let t = 0; t < 50; t++) { const c = area.current?.querySelector("canvas"); if (c) return c; await espera(200); }
@@ -120,7 +174,8 @@ export default function Projeto() {
         setAviso(`Gerando proposta: etapa ${i + 1} de ${ETAPAS.length}...`);
         setCaptura(i);
         const c = await canvas();
-        await espera(i === 0 ? 2000 : 1500); // as peças animam até assentar
+        await proximoQuadro();
+        await espera(i === 0 ? 250 : 80); // garante o flush do WebGL após aplicar a etapa instantaneamente
         imagens.push({ titulo: ETAPAS[i][1], src: c.toDataURL("image/jpeg", 0.85), proporcao: c.height / c.width });
       }
       await gerarProposta(nome, orc, imagens);
@@ -139,16 +194,18 @@ export default function Projeto() {
     try {
       const img = await prepararImagem(arquivo);
       const fundo = { src: img.src, w: img.w, h: img.h, mpp: 10 / img.w };
-      let novo: Dados = { ...dados!, paredes: [], fundo };
-      substituir(novo);
+      setHist((h) => h && registrar(h, { ...h.presente, paredes: [], ambientes: [], fundo }));
+      setVersao((v) => v + 1);
+      setSujo(true);
       if (lerComIA) {
         const form = new FormData();
         form.append("imagem", img.blob, "planta.jpg");
         form.append("largura", String(img.w));
         form.append("altura", String(img.h));
         const r = daIA(await api("/api/planta/analisar", { method: "POST", body: form }), img.w);
-        novo = { ...novo, paredes: r.paredes, fundo: { ...fundo, mpp: r.mpp } };
-        substituir(novo);
+        setHist((h) => h && registrar(h, { ...h.presente, paredes: r.paredes, ambientes: [], fundo: { ...fundo, mpp: r.mpp } }));
+        setVersao((v) => v + 1);
+        setSujo(true);
         setAviso(`${r.paredes.length} paredes lidas. Confira sobre a foto${r.temCota ? " e valide uma medida." : " e calibre: selecione uma parede e informe a medida real."}`);
       } else setAviso("Foto no fundo. Desenhe por cima e depois calibre com uma medida real.");
     } catch (e) {
@@ -172,7 +229,9 @@ export default function Projeto() {
     <>
     <Topo>
       {orc && <span className="topo-chip">Estimativa: <b>{brl(orc.total)}</b></span>}
-      <button className={`topo-btn ${sujo ? "on" : ""}`} onClick={salvar} disabled={lendo}>Salvar{sujo ? " *" : ""}</button>
+      <button className={`topo-btn ${sujo ? "on" : ""}`} onClick={salvar} disabled={lendo || salvando}>
+        {salvando ? "Salvando..." : `Salvar${sujo ? " *" : ""}`}
+      </button>
     </Topo>
     <main>
       <div className="titulo">
@@ -200,7 +259,7 @@ export default function Projeto() {
             <button disabled={!hist!.futuro.length} onClick={() => { setHist(refazer(hist!)); setSujo(true); }} title="Ctrl+Shift+Z">Refazer</button>
             <button onClick={() => (!dados.paredes.length || confirm("Substituir a planta atual?")) && substituir({ ...exemplo(), precos: dados.precos })}>Carregar exemplo</button>
             <label className="linha mut">Pé-direito (m)
-              <input type="number" min={2} max={6} step={0.1} value={dados.altura} onChange={(e) => mudar({ ...dados, altura: Number(e.target.value) })} style={{ width: 80 }} />
+              <CampoNumero valor={dados.altura} min={2} max={6} step={0.1} style={{ width: 80 }} aoMudar={(altura) => mudar({ ...dados, altura })} />
             </label>
           </div>
           <Editor2D key={versao} dados={dados} mudar={mudar} />
@@ -215,7 +274,12 @@ export default function Projeto() {
             {token ? (
               <>
                 <input readOnly value={`${location.origin}/ver/${token}`} size={44} aria-label="Link do cliente" onFocus={(e) => e.target.select()} />
-                <button onClick={() => navigator.clipboard.writeText(`${location.origin}/ver/${token}`).then(() => setAviso("Link copiado."))}>Copiar</button>
+                <button onClick={() => {
+                  const link = `${location.origin}/ver/${token}`;
+                  (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject())
+                    .then(() => setAviso("Link copiado."))
+                    .catch(() => setAviso("Não foi possível copiar automaticamente. Selecione o link e copie."));
+                }}>Copiar</button>
                 <button onClick={gerarLink}>Gerar novo</button>
                 <button onClick={desativarLink}>Desativar</button>
               </>
@@ -245,7 +309,7 @@ export default function Projeto() {
             <div className="precos">
               {(Object.keys(ROTULOS) as (keyof Precos)[]).map((k) => (
                 <label key={k}>{ROTULOS[k]}
-                  <input type="number" min={0} step="any" value={dados.precos[k]} onChange={(e) => mudar({ ...dados, precos: { ...dados.precos, [k]: Math.max(0, Number(e.target.value)) } })} />
+                  <CampoNumero valor={dados.precos[k]} min={0} step="any" aoMudar={(v) => mudar({ ...dados, precos: { ...dados.precos, [k]: v } })} />
                 </label>
               ))}
             </div>

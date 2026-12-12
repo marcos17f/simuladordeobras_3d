@@ -3,7 +3,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import Topo from "@/components/Topo";
 import { api } from "@/lib/api";
-import { vazio } from "@/lib/planta";
+import { normalizarDados } from "@/lib/planta";
 import type { Dados } from "@/lib/types";
 import Visualizador3D from "@/components/Visualizador3D";
 
@@ -14,8 +14,8 @@ export default function Ver() {
   const [erro, setErro] = useState("");
 
   useEffect(() => {
-    api<{ nome: string; dados: Partial<Dados> }>(`/api/publico/${token}`)
-      .then((r) => setObra({ nome: r.nome, dados: { ...vazio(), ...r.dados } }))
+    api<{ nome: string; dados: unknown }>(`/api/publico/${token}`)
+      .then((r) => setObra({ nome: r.nome, dados: normalizarDados(r.dados) }))
       .catch(() => setErro("Link inválido ou desativado."));
   }, [token]);
 
