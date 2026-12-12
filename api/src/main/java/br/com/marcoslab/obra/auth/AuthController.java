@@ -55,6 +55,8 @@ public class AuthController {
 
     @PostMapping("/entrar")
     public Eu entrar(@RequestBody Credenciais c, HttpServletRequest rq, HttpServletResponse rs) {
+        if (c.senha() == null || c.senha().getBytes(StandardCharsets.UTF_8).length > 72)
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "E-mail ou senha incorretos");
         try {
             var auth = gerente.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(normalizar(c.email()), c.senha()));
             return abrirSessao(auth, rq, rs);

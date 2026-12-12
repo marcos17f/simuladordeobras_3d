@@ -79,8 +79,12 @@ public class ProjetoController {
         if (e.dados() != null && e.dados().length() > 4_000_000)
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Projeto grande demais");
         if (e.dados() != null) {
-            try { json.readTree(e.dados()); }
-            catch (JsonProcessingException ex) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dados do projeto inválidos"); }
+            try {
+                if (!json.readTree(e.dados()).isObject())
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dados do projeto inválidos");
+            } catch (JsonProcessingException ex) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dados do projeto inválidos");
+            }
         }
         p.setNome(e.nome().trim());
         p.setDados(e.dados());

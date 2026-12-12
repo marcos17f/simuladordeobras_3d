@@ -3,12 +3,17 @@ package br.com.marcoslab.obra.planta;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -17,6 +22,8 @@ import org.springframework.web.server.ResponseStatusException;
 /** Envia a foto da planta para a IA e devolve paredes em pixels. */
 @Service
 public class AnaliseService {
+
+    private static final Logger log = LoggerFactory.getLogger(AnaliseService.class);
 
     private static final String PROMPT = """
             Esta imagem de %d x %d pixels é uma planta baixa. Extraia as paredes.
@@ -40,8 +47,11 @@ public class AnaliseService {
                           @Value("${anthropic.api-key}") String apiKey,
                           @Value("${anthropic.model}") String model,
                           @Value("${anthropic.base-url}") String baseUrl) {
+        var factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
+        factory.setReadTimeout(Duration.ofSeconds(150));
         this.json = json;
-        this.http = builder.baseUrl(baseUrl).build();
+        this.http = builder.baseUrl(baseUrl).requestFactory(factory).build();
         this.apiKey = apiKey;
         this.model = model;
     }
@@ -80,6 +90,7 @@ public class AnaliseService {
                 throw falha("Nenhuma parede encontrada. Tente uma foto mais reta e nítida");
             return planta;
         } catch (RestClientException | IOException e) {
+            log.warn("Falha ao analisar planta na Anthropic (model={}): {}", model, e.getMessage(), e);
             throw falha("Não foi possível ler a planta agora");
         }
     }

@@ -71,8 +71,10 @@ class ProjetoControllerTest {
     }
 
     @Test
-    void recusaDadosQueNaoSaoJson() {
+    void recusaDadosQueNaoSaoJsonOuNaoSaoObjeto() {
         assertEquals(HttpStatus.BAD_REQUEST, status(() -> c.criar(new ProjetoController.Entrada("Casa", "{quebrado"), ana)));
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> c.criar(new ProjetoController.Entrada("Casa", "[]"), ana)));
+        assertEquals(HttpStatus.BAD_REQUEST, status(() -> c.criar(new ProjetoController.Entrada("Casa", "\"texto\""), ana)));
         verify(repo, never()).save(any());
     }
 }

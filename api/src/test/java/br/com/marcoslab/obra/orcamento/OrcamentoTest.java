@@ -30,4 +30,13 @@ class OrcamentoTest {
     void recusaPrecoNegativo() {
         assertThrows(IllegalArgumentException.class, () -> new Precos(-1, 0, 0, 0, 0, 0, 0, 0, 0));
     }
+
+    @Test
+    void recusaPlantaComAberturaNegativaCoordenadaInvalidaOuNulo() {
+        assertThrows(IllegalArgumentException.class, () -> new Planta.Abertura("porta", 0, -1));
+        assertThrows(IllegalArgumentException.class, () -> new Planta.Abertura("porta", -0.5, 1));
+        assertThrows(IllegalArgumentException.class, () -> new Planta.Parede(Double.NaN, 0, 4, 0, "nova", List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new Planta(java.util.Arrays.asList((Planta.Parede) null), 2.8));
+        assertThrows(IllegalArgumentException.class, () -> new Planta.Parede(0, 0, 4, 0, "nova", java.util.Arrays.asList((Planta.Abertura) null)));
+    }
 }
